@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Instalador de vinilo-toggle: funciones fish + extension GNOME (si GNOME Shell esta instalado).
+# Instalador de vinilo-toggle: funciones fish + el boton de cada escritorio
+# instalado (extension de GNOME Shell y/o plasmoide de KDE Plasma).
 set -euo pipefail
 
 UUID="vinilo@banar.local"
+PLASMOID_ID="local.vinilo"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 FISH_DEST="${XDG_CONFIG_HOME:-$HOME/.config}/fish/functions"
 EXT_DEST="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
+PLASMOID_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids"
 
 bold() { printf '\033[1m%s\033[0m\n' "$1"; }
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
@@ -30,12 +33,15 @@ command -v amixer  >/dev/null 2>&1 && ok "amixer"  || warn "amixer ausente (opci
 # gsettings no sirve de pista: viene con glib2 aunque GNOME no este, y sin
 # GNOME Shell el schema org.gnome.shell no existe.
 bold "Detectando escritorios…"
-has_gnome=0
+has_gnome=0; has_kde=0
 if command -v gnome-shell >/dev/null 2>&1; then
   has_gnome=1; ok "gnome-shell ($(gnome-shell --version 2>/dev/null | awk '{print $3}'))"
 fi
-if [ "$has_gnome" -eq 0 ]; then
-  warn "No encontre GNOME Shell: solo se instalan las funciones fish (sin boton en la barra)."
+if command -v plasmashell >/dev/null 2>&1; then
+  has_kde=1; ok "plasmashell (KDE Plasma)"
+fi
+if [ "$has_gnome" -eq 0 ] && [ "$has_kde" -eq 0 ]; then
+  warn "No encontre GNOME Shell ni KDE Plasma: solo se instalan las funciones fish (sin boton en la barra)."
 fi
 
 # --- Funciones fish ---
@@ -79,11 +85,37 @@ PY
   fi
 fi
 
+# --- Plasmoide KDE (solo con KDE Plasma instalado) ---
+# La copia nueva se arma al lado (mismo filesystem, fuera del directorio que
+# escanea Plasma) y reemplaza a la instalada solo cuando quedo completa: si la
+# copia falla, el plasmoide que ya andaba queda intacto. El panel no se toca.
+plasmoid_upgrade=0
+if [ "$has_kde" -eq 1 ]; then
+  bold "Instalando plasmoide KDE en $PLASMOID_DIR/$PLASMOID_ID"
+  mkdir -p "$PLASMOID_DIR"
+  stage="$(dirname "$PLASMOID_DIR")/.staging-$PLASMOID_ID"
+  if [ -d "$PLASMOID_DIR/$PLASMOID_ID" ]; then plasmoid_upgrade=1; fi
+  rm -rf "$stage"
+  cp -r "$HERE/kde-plasmoid/$PLASMOID_ID" "$stage" \
+    || { rm -rf "$stage"; warn "No pude copiar el plasmoide: el instalado quedo como estaba."; exit 1; }
+  rm -rf "${PLASMOID_DIR:?}/$PLASMOID_ID" && mv "$stage" "$PLASMOID_DIR/$PLASMOID_ID" \
+    || { warn "No pude reemplazar $PLASMOID_DIR/$PLASMOID_ID"; exit 1; }
+  if [ "$plasmoid_upgrade" -eq 1 ]; then ok "plasmoide actualizado"; else ok "plasmoide instalado"; fi
+fi
+
 echo
 bold "Listo."
 echo "  • Comandos:  vinilo-on   vinilo-off   vinilo-status"
 if [ "$has_gnome" -eq 1 ]; then
   echo "  • En GNOME Wayland: CERRÁ SESIÓN y volvé a entrar para ver el botón en la barra."
+fi
+if [ "$has_kde" -eq 1 ]; then
+  echo "  • En KDE Plasma: clic derecho en el panel → Add Widgets… (Añadir elementos gráficos…),"
+  echo "      buscá \"Vinilo Toggle\" y arrastralo al panel. El instalador no toca tu panel."
+  if [ "$plasmoid_upgrade" -eq 1 ]; then
+    echo "  • Si ya estaba en el panel, recargalo para que tome la versión nueva:"
+    echo "      systemctl --user restart plasma-plasmashell"
+  fi
 fi
 echo "  • Override de dispositivos (opcional): ~/.config/vinilo/config.fish"
 echo "      set -gx VINILO_SINK   <tu_sink>"

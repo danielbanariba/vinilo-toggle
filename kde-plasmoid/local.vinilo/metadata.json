@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "local.vinilo",
+        "Name": "Vinilo Toggle",
+        "Description": "Toggle the turntable loopback via the vinilo-on / vinilo-off fish functions",
+        "Icon": "media-optical-audio",
+        "Version": "1.0",
+        "License": "MIT",
+        "Authors": [{ "Name": "Daniel Banariba", "Email": "banaribad@gmail.com" }],
+        "Category": "Multimedia"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

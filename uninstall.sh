@@ -3,8 +3,10 @@
 set -euo pipefail
 
 UUID="vinilo@banar.local"
+PLASMOID_ID="local.vinilo"
 FISH_DEST="${XDG_CONFIG_HOME:-$HOME/.config}/fish/functions"
 EXT_DEST="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
+PLASMOID_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids"
 
 ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 
@@ -50,8 +52,24 @@ if [ -d "$EXT_DEST" ]; then
   ok "extension GNOME removida"
 fi
 
+# Plasmoide KDE, si esta instalado. kpackagetool6 (si esta) apunta al mismo
+# directorio que se chequea aca; el rm -rf cubre lo que quede o su ausencia.
+removed_plasmoid=0
+if [ -d "$PLASMOID_DIR/$PLASMOID_ID" ]; then
+  if command -v kpackagetool6 >/dev/null 2>&1; then
+    kpackagetool6 --type Plasma/Applet --packageroot "$PLASMOID_DIR" \
+      --remove "$PLASMOID_ID" >/dev/null 2>&1 || true
+  fi
+  rm -rf "${PLASMOID_DIR:?}/$PLASMOID_ID"
+  removed_plasmoid=1
+  ok "plasmoide KDE removido"
+fi
+
 if [ "$has_gnome" -eq 1 ]; then
   echo "Listo. Relogueá para que GNOME la descargue del todo."
 else
   echo "Listo."
+fi
+if [ "$removed_plasmoid" -eq 1 ]; then
+  echo "  • En KDE Plasma: si el botón estaba en el panel, quitalo del panel a mano."
 fi
