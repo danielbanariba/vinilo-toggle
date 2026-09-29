@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador de vinilo-toggle: funciones fish + extension GNOME.
+# Instalador de vinilo-toggle: funciones fish + extension GNOME (si GNOME Shell esta instalado).
 set -euo pipefail
 
 UUID="vinilo@banar.local"
@@ -22,9 +22,21 @@ for cmd in pw-link pactl awk; do
 done
 command -v fish    >/dev/null 2>&1 && ok "fish"    || { warn "FALTA: fish (las funciones lo necesitan)"; missing=1; }
 command -v amixer  >/dev/null 2>&1 && ok "amixer"  || warn "amixer ausente (opcional: ajuste de niveles)"
-command -v gnome-shell >/dev/null 2>&1 && ok "gnome-shell ($(gnome-shell --version 2>/dev/null | awk '{print $3}'))" \
-  || warn "gnome-shell ausente (la extension no cargara, pero las funciones fish si)"
 [ "$missing" -eq 1 ] && warn "Instala lo que falta antes de seguir (pipewire, fish…)."
+
+# --- Escritorios ---
+# Se detectan por el binario instalado, no por XDG_CURRENT_DESKTOP: asi el
+# instalador funciona desde una TTY y en equipos con mas de un escritorio.
+# gsettings no sirve de pista: viene con glib2 aunque GNOME no este, y sin
+# GNOME Shell el schema org.gnome.shell no existe.
+bold "Detectando escritorios…"
+has_gnome=0
+if command -v gnome-shell >/dev/null 2>&1; then
+  has_gnome=1; ok "gnome-shell ($(gnome-shell --version 2>/dev/null | awk '{print $3}'))"
+fi
+if [ "$has_gnome" -eq 0 ]; then
+  warn "No encontre GNOME Shell: solo se instalan las funciones fish (sin boton en la barra)."
+fi
 
 # --- Funciones fish ---
 bold "Instalando funciones fish en $FISH_DEST"
@@ -32,17 +44,18 @@ mkdir -p "$FISH_DEST"
 cp "$HERE"/fish/functions/*.fish "$FISH_DEST/"
 ok "vinilo-on / vinilo-off / vinilo-status / _vinilo_devices"
 
-# --- Extension GNOME ---
-bold "Instalando extension GNOME en $EXT_DEST"
-rm -rf "$EXT_DEST"
-mkdir -p "$EXT_DEST"
-cp -r "$HERE/gnome-extension/$UUID/." "$EXT_DEST/"
-ok "archivos copiados"
+# --- Extension GNOME (solo con GNOME Shell instalado) ---
+if [ "$has_gnome" -eq 1 ]; then
+  bold "Instalando extension GNOME en $EXT_DEST"
+  rm -rf "$EXT_DEST"
+  mkdir -p "$EXT_DEST"
+  cp -r "$HERE/gnome-extension/$UUID/." "$EXT_DEST/"
+  ok "archivos copiados"
 
-# --- Habilitar extension ---
-if command -v gsettings >/dev/null 2>&1; then
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$UUID" <<'PY' && ok "extension habilitada en dconf"
+  # --- Habilitar extension ---
+  if command -v gsettings >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
+      python3 - "$UUID" <<'PY' && ok "extension habilitada en dconf"
 import subprocess, ast, sys
 uuid = sys.argv[1]
 cur = subprocess.run(['gsettings','get','org.gnome.shell','enabled-extensions'],
@@ -57,18 +70,21 @@ if uuid not in lst:
     subprocess.run(['gsettings','set','org.gnome.shell','enabled-extensions', val], check=True)
 subprocess.run(['gsettings','set','org.gnome.shell','disable-user-extensions','false'], check=False)
 PY
+    else
+      gnome-extensions enable "$UUID" 2>/dev/null && ok "extension habilitada" \
+        || warn "No pude habilitarla automaticamente. Hacelo tras reloguear: gnome-extensions enable $UUID"
+    fi
   else
-    gnome-extensions enable "$UUID" 2>/dev/null && ok "extension habilitada" \
-      || warn "No pude habilitarla automaticamente. Hacelo tras reloguear: gnome-extensions enable $UUID"
+    warn "gsettings ausente: habilita la extension a mano tras reloguear."
   fi
-else
-  warn "gsettings ausente: habilita la extension a mano tras reloguear."
 fi
 
 echo
 bold "Listo."
 echo "  • Comandos:  vinilo-on   vinilo-off   vinilo-status"
-echo "  • En GNOME Wayland: CERRÁ SESIÓN y volvé a entrar para ver el botón en la barra."
+if [ "$has_gnome" -eq 1 ]; then
+  echo "  • En GNOME Wayland: CERRÁ SESIÓN y volvé a entrar para ver el botón en la barra."
+fi
 echo "  • Override de dispositivos (opcional): ~/.config/vinilo/config.fish"
 echo "      set -gx VINILO_SINK   <tu_sink>"
 echo "      set -gx VINILO_SOURCE <tu_source>"

@@ -19,12 +19,17 @@ for f in vinilo-on vinilo-off vinilo-status _vinilo_devices; do
 done
 ok "funciones fish removidas"
 
-# Deshabilitar + borrar extension
-if command -v gnome-extensions >/dev/null 2>&1; then
-  gnome-extensions disable "$UUID" 2>/dev/null || true
-fi
-if command -v gsettings >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
-  python3 - "$UUID" <<'PY' || true
+# Deshabilitar la extension solo con GNOME Shell instalado: sin el no hay
+# schema org.gnome.shell que tocar. Los archivos se borran igual si quedaron
+# (por ejemplo, despues de desinstalar GNOME).
+has_gnome=0
+command -v gnome-shell >/dev/null 2>&1 && has_gnome=1
+if [ "$has_gnome" -eq 1 ]; then
+  if command -v gnome-extensions >/dev/null 2>&1; then
+    gnome-extensions disable "$UUID" 2>/dev/null || true
+  fi
+  if command -v gsettings >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    python3 - "$UUID" <<'PY' || true
 import subprocess, ast, sys
 uuid = sys.argv[1]
 cur = subprocess.run(['gsettings','get','org.gnome.shell','enabled-extensions'],
@@ -38,8 +43,15 @@ if uuid in lst:
     val = '[' + ', '.join("'%s'" % x for x in lst) + ']'
     subprocess.run(['gsettings','set','org.gnome.shell','enabled-extensions', val], check=True)
 PY
+  fi
 fi
-rm -rf "$EXT_DEST"
-ok "extension removida"
+if [ -d "$EXT_DEST" ]; then
+  rm -rf "$EXT_DEST"
+  ok "extension GNOME removida"
+fi
 
-echo "Listo. Relogueá para que GNOME la descargue del todo."
+if [ "$has_gnome" -eq 1 ]; then
+  echo "Listo. Relogueá para que GNOME la descargue del todo."
+else
+  echo "Listo."
+fi
